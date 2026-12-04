@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -47,7 +49,17 @@ class MainActivity : Activity() {
                         ComponentName(this@MainActivity, PixelDayWallpaperService::class.java)
                     )
                 }
-                startActivity(intent)
+                try {
+                    startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    try {
+                        startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Open Settings > Wallpapers to choose PixelDay.", Toast.LENGTH_LONG).show()
+                    }
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Could not open preview. Try Settings > Wallpapers.", Toast.LENGTH_LONG).show()
+                }
             }
         }
 
