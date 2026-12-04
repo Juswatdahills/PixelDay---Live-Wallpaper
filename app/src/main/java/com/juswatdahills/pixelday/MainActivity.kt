@@ -19,100 +19,81 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(28, 36, 28, 36)
-            setBackgroundColor(Color.rgb(14, 22, 39))
+            setBackgroundColor(Color.rgb(12, 19, 34))
         }
-        val title = TextView(this).apply {
-            text = "PIXELDAY"
-            textSize = 36f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
+        val title = TextView(this).apply { text = "PIXELDAY"; textSize = 36f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }
         val subtitle = TextView(this).apply {
-            text = "A tiny pixel world that changes as your day goes on."
-            textSize = 16f
-            setTextColor(Color.rgb(200, 214, 235))
-            gravity = Gravity.CENTER
-            setPadding(8, 14, 8, 30)
+            text = "Nine scenes. One changing world."; textSize = 16f
+            setTextColor(Color.rgb(200, 214, 235)); gravity = Gravity.CENTER; setPadding(8, 14, 8, 24)
         }
         status = TextView(this).apply {
-            textSize = 15f
-            setTextColor(Color.rgb(255, 220, 150))
-            gravity = Gravity.CENTER
+            textSize = 15f; setTextColor(Color.rgb(255, 220, 150)); gravity = Gravity.CENTER
             setPadding(8, 8, 8, 24)
         }
         val applyButton = Button(this).apply {
-            text = "Set current wallpaper"
-            setOnClickListener {
-                val request = OneTimeWorkRequestBuilder<WallpaperWorker>()
-                    .setInputData(androidx.work.workDataOf("force" to true))
-                    .build()
-                WorkManager.getInstance(this@MainActivity).enqueueUniqueWork(
-                    "pixelday_apply_now", ExistingWorkPolicy.REPLACE, request
-                )
-                Toast.makeText(this@MainActivity, "Applying your current scene…", Toast.LENGTH_SHORT).show()
-            }
+            text = "Apply wallpaper for right now"
+            setOnClickListener { runWallpaperWorker(true) }
         }
         val enableButton = Button(this).apply {
-            text = "Turn on automatic changes"
+            text = "Enable automatic changes"
             setOnClickListener {
-                val periodic = PeriodicWorkRequestBuilder<WallpaperWorker>(15, TimeUnit.MINUTES).build()
-                WorkManager.getInstance(this@MainActivity).enqueueUniquePeriodicWork(
-                    "pixelday_auto_wallpaper", ExistingPeriodicWorkPolicy.UPDATE, periodic
-                )
-                val first = OneTimeWorkRequestBuilder<WallpaperWorker>()
-                    .setInputData(androidx.work.workDataOf("force" to true))
-                    .build()
-                WorkManager.getInstance(this@MainActivity).enqueueUniqueWork(
-                    "pixelday_apply_now", ExistingWorkPolicy.REPLACE, first
-                )
-                getSharedPreferences("pixelday", MODE_PRIVATE).edit().putBoolean("auto_enabled", true).apply()
-                status.text = "Automatic changes are ON"
-                Toast.makeText(this@MainActivity, "Automatic wallpaper changes enabled.", Toast.LENGTH_LONG).show()
+                enableAutomaticChanges()
+                status.text = currentStatus(true)
+                Toast.makeText(this@MainActivity, "Automatic changes enabled", Toast.LENGTH_LONG).show()
             }
         }
         val disableButton = Button(this).apply {
-            text = "Turn off automatic changes"
+            text = "Disable automatic changes"
             setOnClickListener {
-                WorkManager.getInstance(this@MainActivity).cancelUniqueWork("pixelday_auto_wallpaper")
-                getSharedPreferences("pixelday", MODE_PRIVATE).edit().putBoolean("auto_enabled", false).apply()
-                status.text = "Automatic changes are OFF"
-                Toast.makeText(this@MainActivity, "Automatic changes disabled.", Toast.LENGTH_SHORT).show()
+                WorkManager.getInstance(this@MainActivity).cancelUniqueWork(AUTO_WORK)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("auto_enabled", false).apply()
+                status.text = currentStatus(false)
+                Toast.makeText(this@MainActivity, "Automatic changes disabled", Toast.LENGTH_SHORT).show()
             }
         }
         val note = TextView(this).apply {
-            text = "Scenes: Morning 6 AM • Afternoon 11 AM • Sunset 4 PM • Night 7 PM\n\nAndroid may delay background updates, so changes can happen a little after each time."
-            textSize = 13f
-            setTextColor(Color.rgb(165, 180, 205))
-            gravity = Gravity.CENTER
-            setPadding(8, 24, 8, 0)
+            text = "Nine scenes change throughout the day. Android may delay background updates. For more reliable changes, allow PixelDay to run in the background and set its battery use to Unrestricted."
+            textSize = 13f; setTextColor(Color.rgb(165, 180, 205)); gravity = Gravity.CENTER
+            setPadding(8, 22, 8, 0)
         }
         listOf(title, subtitle, status, applyButton, enableButton, disableButton, note).forEach {
             root.addView(it, fullWidth())
         }
         setContentView(root)
-        refreshStatus()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean("auto_enabled", false)) enableAutomaticChanges()
+        runWallpaperWorker(false)
+        status.text = currentStatus(prefs.getBoolean("auto_enabled", false))
     }
 
-    private fun fullWidth() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = 10 }
+    private fun enableAutomaticChanges() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("auto_enabled", true).apply()
+        val periodic = PeriodicWorkRequestBuilder<WallpaperWorker>(15, TimeUnit.MINUTES).addTag(AUTO_WORK).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(AUTO_WORK, ExistingPeriodicWorkPolicy.UPDATE, periodic)
+        runWallpaperWorker(false)
+    }
 
-    private fun refreshStatus() {
+    private fun runWallpaperWorker(force: Boolean) {
+        val request = OneTimeWorkRequestBuilder<WallpaperWorker>()
+            .setInputData(androidx.work.workDataOf("force" to force)).build()
+        WorkManager.getInstance(this).enqueueUniqueWork("pixelday_apply_now", ExistingWorkPolicy.REPLACE, request)
+        if (force) Toast.makeText(this, "Applying current scene…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun fullWidth() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        .apply { bottomMargin = 10 }
+
+    private fun currentStatus(enabled: Boolean): String {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val period = when (hour) {
-            in 6..10 -> "Morning"
-            in 11..15 -> "Afternoon"
-            in 16..18 -> "Sunset"
-            else -> "Night"
-        }
-        val enabled = getSharedPreferences("pixelday", MODE_PRIVATE).getBoolean("auto_enabled", false)
-        status.text = "Current scene: $period\nAutomatic changes: " + if (enabled) "ON" else "OFF"
+        val scene = SceneSchedule.sceneFor(hour)
+        return "Current scene: ${scene.label}\nAutomatic changes: " + if (enabled) "ON" else "OFF"
     }
+
+    companion object { const val PREFS = "pixelday"; const val AUTO_WORK = "pixelday_auto_wallpaper" }
 }
