@@ -72,6 +72,7 @@ class MainActivity : Activity() {
                 WorkManager.getInstance(this@MainActivity).enqueueUniqueWork(
                     "pixelday_apply_now", ExistingWorkPolicy.REPLACE, first
                 )
+                getSharedPreferences("pixelday", MODE_PRIVATE).edit().putBoolean("auto_enabled", true).apply()
                 status.text = "Automatic changes are ON"
                 Toast.makeText(this@MainActivity, "Automatic wallpaper changes enabled.", Toast.LENGTH_LONG).show()
             }
@@ -80,6 +81,7 @@ class MainActivity : Activity() {
             text = "Turn off automatic changes"
             setOnClickListener {
                 WorkManager.getInstance(this@MainActivity).cancelUniqueWork("pixelday_auto_wallpaper")
+                getSharedPreferences("pixelday", MODE_PRIVATE).edit().putBoolean("auto_enabled", false).apply()
                 status.text = "Automatic changes are OFF"
                 Toast.makeText(this@MainActivity, "Automatic changes disabled.", Toast.LENGTH_SHORT).show()
             }
@@ -110,8 +112,7 @@ class MainActivity : Activity() {
             in 16..18 -> "Sunset"
             else -> "Night"
         }
-        val enabled = WorkManager.getInstance(this).getWorkInfosForUniqueWork("pixelday_auto_wallpaper").get()
-            .any { !it.state.isFinished }
+        val enabled = getSharedPreferences("pixelday", MODE_PRIVATE).getBoolean("auto_enabled", false)
         status.text = "Current scene: $period\nAutomatic changes: " + if (enabled) "ON" else "OFF"
     }
 }
