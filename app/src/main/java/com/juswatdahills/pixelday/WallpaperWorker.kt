@@ -32,7 +32,7 @@ class WallpaperWorker(context: Context, params: WorkerParameters) : Worker(conte
         val previous = prefs.getInt("last_scene", -1)
         val force = inputData.getBoolean("force", false)
         if (force || previous != scene.index) {
-            val source = applicationContext.assets.open("wallpapers/pixelday-atlas.jpg").use { BitmapFactory.decodeStream(it) }
+            val source = applicationContext.assets.open("wallpapers/pixelday-atlas.webp").use { BitmapFactory.decodeStream(it) }
                 ?: return Result.failure()
             val cellW = source.width / 3
             val cellH = source.height / 3
