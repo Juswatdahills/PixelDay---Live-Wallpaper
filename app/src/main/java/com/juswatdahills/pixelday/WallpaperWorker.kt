@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import java.util.Calendar
 
 internal data class Scene(val index: Int, val label: String)
 internal object SceneSchedule {
@@ -26,40 +27,64 @@ internal object SceneSchedule {
 }
 
 class WallpaperWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result = try {
-        val scene = SceneSchedule.sceneFor(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+    override fun doWork(): Result {
+        val scene = SceneSchedule.sceneFor(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
         val prefs = applicationContext.getSharedPreferences("pixelday", Context.MODE_PRIVATE)
         val previous = prefs.getInt("last_scene", -1)
         val force = inputData.getBoolean("force", false)
-        if (force || previous != scene.index) {
-            val source = applicationContext.assets.open("wallpapers/pixelday-atlas.webp").use { BitmapFactory.decodeStream(it) }
-                ?: return Result.failure()
-            val cellW = source.width / 3
-            val cellH = source.height / 3
-            val tile = Bitmap.createBitmap(source, (scene.index % 3) * cellW, (scene.index / 3) * cellH, cellW, cellH)
+        if (!force && previous == scene.index) return Result.success()
+
+        val fileName = SCENE_FILES[scene.index]
+        val tile = try {
+            applicationContext.assets.open("wallpapers/$fileName").use {
+                BitmapFactory.decodeStream(it)
+            } ?: return Result.failure()
+        } catch (_: Exception) {
+            return Result.failure()
+        }
+
+        return try {
             val output = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(output)
+            val edgeColor = tile.getPixel(0, 0)
+            canvas.drawColor(edgeColor)
+            val scale = minOf(
+                output.width.toFloat() / tile.width,
+                output.height.toFloat() / tile.height
+            )
+            val drawWidth = (tile.width * scale).toInt()
+            val drawHeight = (tile.height * scale).toInt()
+            val left = (output.width - drawWidth) / 2
+            val top = (output.height - drawHeight) / 2
+            val destination = Rect(left, top, left + drawWidth, top + drawHeight)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(tile, null, centerCropRect(tile.width, tile.height, output.width, output.height), paint)
-            canvas.drawRect(0f, 0f, 1080f, 2400f, Paint().apply { color = 0x44000000 })
-            canvas.drawBitmap(tile, null, fitCenterRect(tile.width, tile.height, output.width, output.height), paint)
-            WallpaperManager.getInstance(applicationContext).setBitmap(output)
-            source.recycle(); tile.recycle(); output.recycle()
-            prefs.edit().putInt("last_scene", scene.index).putString("last_scene_label", scene.label).apply()
-        }
-        Result.success()
-    } catch (_: Exception) { Result.retry() }
+            canvas.drawBitmap(tile, null, destination, paint)
 
-    private fun centerCropRect(sw: Int, sh: Int, dw: Int, dh: Int): Rect {
-        val scale = maxOf(dw.toFloat() / sw, dh.toFloat() / sh)
-        val w = sw * scale; val h = sh * scale
-        val left = (dw - w) / 2f; val top = (dh - h) / 2f
-        return Rect(left.toInt(), top.toInt(), (left + w).toInt(), (top + h).toInt())
+            WallpaperManager.getInstance(applicationContext).setBitmap(output)
+            prefs.edit()
+                .putInt("last_scene", scene.index)
+                .putString("last_scene_label", scene.label)
+                .apply()
+            output.recycle()
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        } finally {
+            tile.recycle()
+        }
     }
-    private fun fitCenterRect(sw: Int, sh: Int, dw: Int, dh: Int): Rect {
-        val scale = minOf(dw.toFloat() / sw, dh.toFloat() / sh)
-        val w = (sw * scale).toInt(); val h = (sh * scale).toInt()
-        val left = (dw - w) / 2; val top = (dh - h) / 2
-        return Rect(left, top, left + w, top + h)
+
+    companion object {
+        private val SCENE_FILES = arrayOf(
+            "scene_01_late_night.webp",
+            "scene_02_deep_night.webp",
+            "scene_03_pre_dawn.webp",
+            "scene_04_sunrise.webp",
+            "scene_05_early_morning.webp",
+            "scene_06_midday.webp",
+            "scene_07_afternoon.webp",
+            "scene_08_sunset.webp",
+            "scene_09_evening.webp"
+        )
     }
 }
