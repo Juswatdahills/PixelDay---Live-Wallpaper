@@ -64,8 +64,33 @@ internal object WallpaperApplier {
         val prefs = context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
         if (!force && prefs.getInt("last_scene", -1) == scene.index) return true
 
-        val bitmap = context.assets.open("wallpapers/${files[scene.index]}").use {
-            BitmapFactory.decodeStream(it)
+        val assetPath = "wallpapers/${files[scene.index]}"
+        val targetWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(720)
+        val targetHeight = context.resources.displayMetrics.heightPixels.coerceAtLeast(1600)
+
+        // Read image dimensions first, then decode near the phone's screen resolution.
+        // The supplied scenes are 1440x3200; on a 720x1600 phone this uses inSampleSize=2.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try {
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, bounds) }
+        } catch (_: Exception) {
+            return false
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= targetWidth &&
+            bounds.outHeight / (sampleSize * 2) >= targetHeight) {
+            sampleSize *= 2
+        }
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        }
+        val bitmap = try {
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, decodeOptions) }
+        } catch (_: Exception) {
+            null
         } ?: return false
 
         return try {
