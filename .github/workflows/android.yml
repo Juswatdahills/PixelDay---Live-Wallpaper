@@ -12,12 +12,12 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install the nine wallpaper images
+      - name: Install and verify the eight wallpaper images
         run: |
           test -f pixelday-assets.zip || { echo "Missing pixelday-assets.zip in repository root"; exit 1; }
           mkdir -p app/src/main/assets/wallpapers
           unzip -o pixelday-assets.zip -d app/src/main/assets/wallpapers
-          for f in scene_01_late_night.webp scene_02_deep_night.webp scene_03_pre_dawn.webp scene_04_sunrise.webp scene_05_early_morning.webp scene_06_midday.webp scene_07_afternoon.webp scene_08_sunset.webp scene_09_evening.webp; do
+          for f in scene_01_late_night.webp scene_02_pre_dawn.webp scene_03_sunrise.webp scene_04_morning.webp scene_05_midday.webp scene_06_afternoon.webp scene_07_sunset.webp scene_08_evening.webp; do
             test -s "app/src/main/assets/wallpapers/$f" || { echo "Missing wallpaper: $f"; exit 1; }
           done
 
